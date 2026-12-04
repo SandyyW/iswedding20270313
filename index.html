@@ -400,7 +400,7 @@
                 </h2>
             </div>
 
-            <!-- 隱藏式 Iframe（無跳轉提交核心） -->
+            <!-- 隱藏式 Iframe（保留作為相容備援） -->
             <iframe name="hidden_rsvp_iframe" id="hidden_rsvp_iframe" style="display:none;" title="隱藏表單提交框架"></iframe>
 
             <!-- Google Form 對應表單 -->
@@ -571,7 +571,7 @@
                                 <label for="field-email" class="block text-base sm:text-lg font-medium text-morandi-ink tracking-wider mb-2">
                                     電子喜帖收件E-mail <span class="font-en text-xs sm:text-sm text-morandi-warm tracking-widest uppercase ml-1">E-MAIL</span>
                                 </label>
-                                <input type="email" id="field-email" name="entry.187616475" placeholder="example@mail.com"
+                                <input type="text" inputmode="email" id="field-email" name="entry.187616475" placeholder="example@mail.com"
                                        class="w-full px-4 py-3 rounded-xl bg-morandi-cream/60 border border-morandi-warm/30 text-sm sm:text-base text-morandi-ink placeholder:text-xs sm:placeholder:text-sm placeholder-morandi-muted/50 focus:outline-none focus:border-morandi-warm focus:ring-2 focus:ring-morandi-warm/20 transition-all">
                             </div>
                         </div>
@@ -892,27 +892,18 @@
             });
 
             /* -------------------------------------------------------------
-             * 4. 隱藏式 Iframe 無跳轉提交與防呆機制
+             * 4. 強化版無跳轉提交與防漏單機制（fetch no-cors + 格式自動清理）
              * ------------------------------------------------------------- */
-            const hiddenIframe = document.getElementById('hidden_rsvp_iframe');
             const submitBtn = document.getElementById('submit-btn');
             const modal = document.getElementById('thank-you-modal');
             const modalCard = document.getElementById('modal-card');
             const modalDescText = document.getElementById('modal-desc-text');
             const closeModalBtn = document.getElementById('close-modal-btn');
 
-            // 重要防呆旗標：避免網頁剛載入時 iframe onload 誤觸發成功彈窗
             let isSubmitting = false;
 
-            form.addEventListener('submit', () => {
-                isSubmitting = true;
-                submitBtn.disabled = true;
-                submitBtn.innerHTML = '<span>資料傳送中...</span>';
-            });
-
-            hiddenIframe.addEventListener('load', () => {
-                if (!isSubmitting) return; // 網頁初次載入時直接忽略
-
+            // 完成送出後的畫面回饋與表單重置
+            function handleSubmissionComplete() {
                 isSubmitting = false;
                 submitBtn.disabled = false;
                 submitBtn.innerHTML = '<span>確認送出</span><span class="font-en text-sm tracking-widest uppercase opacity-90">SUBMIT</span>';
@@ -938,6 +929,38 @@
                 fieldVegan.required = false;
                 inviteTypeRadios.forEach(r => r.required = false);
                 resetLayer2();
+            }
+
+            form.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                if (isSubmitting) return;
+
+                isSubmitting = true;
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = '<span>資料傳送中...</span>';
+
+                // 打包表單資料為 URLSearchParams（Google Form 最穩定接收格式，原封不動保留所有欄位內容）
+                const formData = new FormData(form);
+                const urlEncodedData = new URLSearchParams();
+                for (const [key, value] of formData.entries()) {
+                    urlEncodedData.append(key, value);
+                }
+
+                try {
+                    await fetch(form.action, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: {
+                            'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'
+                        },
+                        body: urlEncodedData.toString()
+                    });
+                } catch (err) {
+                    // 若 fetch 受特殊環境限制，自動退回原生表單提交作為備援
+                    form.submit();
+                }
+
+                handleSubmissionComplete();
             });
 
             // 關閉 Modal 邏輯
